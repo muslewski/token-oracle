@@ -8,8 +8,21 @@ from token_oracle.agent_status import (
     read_fresh_json,
     resolve_status_dir,
     session_key,
+    upsert_from_claude_statusline,
     write_heartbeat,
 )
+
+
+def _claude_statusline_payload():
+    return {
+        "session_id": "def456",
+        "model": {"id": "claude-fable-5", "display_name": "Fable"},
+        "workspace": {"current_dir": "/home/user/repo"},
+        "pid": 4321,
+        "rate_limits": {
+            "five_hour": {"used_percentage": 1.0, "resets_at": 9999999999},
+        },
+    }
 
 
 def test_dir_resolution_order(monkeypatch, tmp_path):
@@ -55,3 +68,85 @@ def test_heartbeat_matches_golden(tmp_path):
     got = json.loads((tmp_path / "providers" / "token-oracle.json").read_text())
     golden = json.loads(Path("tests/fixtures/agent_status/heartbeat.json").read_text())
     assert got == golden
+
+
+def test_statusline_upserts_session_and_heartbeat(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENT_STATUS_DIR", str(tmp_path))
+    monkeypatch.delenv("TOKEN_ORACLE_NO_AGENT_STATUS", raising=False)
+    payload = _claude_statusline_payload()
+    now_ms = 1784200000000
+    assert upsert_from_claude_statusline(payload, now_ms=now_ms, env=dict(**{
+        "AGENT_STATUS_DIR": str(tmp_path),
+    }))
+    sess = tmp_path / "sessions" / "claude-def456.json"
+    assert sess.is_file()
+    rec = json.loads(sess.read_text())
+    assert rec["model"] == "claude-fable-5"
+    assert rec["source_cli"] == "claude"
+    assert rec["session_id"] == "def456"
+    assert rec["pid"] == 4321
+    assert rec["cwd"] == "/home/user/repo"
+    assert rec["written_by"] == "token-oracle"
+    assert (tmp_path / "providers" / "token-oracle.json").is_file()
+
+    # second call within throttle window: mtime unchanged
+    mtime1 = sess.stat().st_mtime
+    assert upsert_from_claude_statusline(
+        payload,
+        now_ms=now_ms + 1000,
+        env={"AGENT_STATUS_DIR": str(tmp_path)},
+    )
+    mtime2 = sess.stat().st_mtime
+    assert mtime2 == mtime1
+
+
+def test_statusline_kill_switch_skips_writes(tmp_path, monkeypatch):
+    env = {
+        "AGENT_STATUS_DIR": str(tmp_path),
+        "TOKEN_ORACLE_NO_AGENT_STATUS": "1",
+    }
+    monkeypatch.setenv("AGENT_STATUS_DIR", str(tmp_path))
+    monkeypatch.setenv("TOKEN_ORACLE_NO_AGENT_STATUS", "1")
+    payload = _claude_statusline_payload()
+    assert upsert_from_claude_statusline(payload, now_ms=1784200000000, env=env) is False
+    assert not (tmp_path / "sessions").exists()
+    assert not (tmp_path / "providers").exists()
+
+
+def test_statusline_cli_writes_agent_status(tmp_path, monkeypatch, capsys):
+    """Full statusline CLI path writes convention files (soft-fail, no stderr)."""
+    import io
+    import sys
+
+    from token_oracle.cli.main import main
+
+    feed = tmp_path / "feed.json"
+    feed.write_text(json.dumps([[100000.0 - 100.0, 250]]))
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "source": "generic",
+                "source_opts": {"events_path": str(feed)},
+                "cache_path": str(tmp_path / "cache.json"),
+                "windows": [{"name": "5h", "cap": 1000, "period_secs": 18000}],
+            }
+        )
+    )
+    status_dir = tmp_path / "agent-status"
+    monkeypatch.setenv("AGENT_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.delenv("TOKEN_ORACLE_NO_AGENT_STATUS", raising=False)
+
+    payload = json.dumps(_claude_statusline_payload())
+    fake = io.StringIO(payload)
+    fake.isatty = lambda: False  # type: ignore[method-assign]
+    monkeypatch.setattr(sys, "stdin", fake)
+
+    rc = main(["statusline", "--config", str(cfg), "--now", "100000"])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    sess = status_dir / "sessions" / "claude-def456.json"
+    assert sess.is_file()
+    assert json.loads(sess.read_text())["model"] == "claude-fable-5"

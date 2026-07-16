@@ -198,3 +198,70 @@ def list_fresh_sessions(dir: Path, now_ms: int) -> list[dict]:
     except Exception:
         return out
     return out
+
+
+def agent_status_disabled(env: dict | None = None) -> bool:
+    """True when TOKEN_ORACLE_NO_AGENT_STATUS is set (truthy non-empty)."""
+    e = env if env is not None else os.environ
+    v = e.get("TOKEN_ORACLE_NO_AGENT_STATUS", "")
+    return bool(v) and v not in ("0", "false", "False", "no", "NO")
+
+
+def upsert_from_claude_statusline(
+    payload: dict,
+    *,
+    now_ms: int | None = None,
+    env: dict | None = None,
+    pid: int | None = None,
+) -> bool:
+    """Best-effort heartbeat + Claude session record from statusline stdin JSON.
+
+    Soft-fail: never raises. Returns True if writes were attempted/skipped by
+    throttle, False if disabled or payload unusable. Kill-switch:
+    TOKEN_ORACLE_NO_AGENT_STATUS=1.
+    """
+    try:
+        e = env if env is not None else os.environ
+        if agent_status_disabled(e):
+            return False
+        if not isinstance(payload, dict):
+            return False
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
+        status_dir = resolve_status_dir(e)
+        caps = ["forecast", "ratelimits", "sessions"]
+        write_heartbeat(status_dir, now_ms, os.getpid(), caps)
+
+        session_id = payload.get("session_id")
+        model_obj = payload.get("model")
+        model_id = None
+        if isinstance(model_obj, dict):
+            model_id = model_obj.get("id") or model_obj.get("display_name")
+        elif isinstance(model_obj, str):
+            model_id = model_obj
+        if not model_id:
+            model_id = "claude"
+
+        workspace = payload.get("workspace") if isinstance(payload.get("workspace"), dict) else {}
+        cwd = workspace.get("current_dir") or payload.get("cwd") or ""
+
+        rec_pid = payload.get("pid")
+        if rec_pid is None:
+            rec_pid = pid if pid is not None else os.getppid()
+        try:
+            rec_pid = int(rec_pid)
+        except (TypeError, ValueError):
+            rec_pid = os.getppid()
+
+        record = {
+            "source_cli": "claude",
+            "session_id": session_id,
+            "pid": rec_pid,
+            "cwd": cwd,
+            "model": model_id,
+            "updated_at": now_ms,
+        }
+        write_session_record(status_dir, record)
+        return True
+    except Exception:
+        return False

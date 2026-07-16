@@ -444,7 +444,12 @@ def _statusline_install(force=False, path=None):
 
 def _maybe_ingest_rate_limits() -> None:
     """If Claude Code piped its statusline JSON on stdin, fold the rate_limits
-    header into our snapshot. Silent + never raises (statusline hot path)."""
+    header into our snapshot and best-effort upsert agent-status session
+    records. Silent + never raises (statusline hot path).
+
+    Agent-status writes honor TOKEN_ORACLE_NO_AGENT_STATUS=1 (skip) and
+    AGENT_STATUS_DIR for the convention directory.
+    """
     try:
         if sys.stdin is None or sys.stdin.isatty():
             return
@@ -452,11 +457,20 @@ def _maybe_ingest_rate_limits() -> None:
         if not raw.strip():
             return
         payload = json.loads(raw)
-        rl = payload.get("rate_limits") if isinstance(payload, dict) else None
+        if not isinstance(payload, dict):
+            return
+        rl = payload.get("rate_limits")
         if rl:
             from ..core import ratelimits as RL
 
             RL.ingest(rl)
+        # Soft-fail agent-status: never break the statusline primary job.
+        try:
+            from ..agent_status import upsert_from_claude_statusline
+
+            upsert_from_claude_statusline(payload)
+        except Exception:
+            pass
     except Exception:
         pass
 
