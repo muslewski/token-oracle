@@ -207,6 +207,121 @@ def agent_status_disabled(env: dict | None = None) -> bool:
     return bool(v) and v not in ("0", "false", "False", "no", "NO")
 
 
+def _dedupe_session_records(records: list[dict]) -> list[dict]:
+    """Dedupe by session_key; prefer written_by=token-oracle, then freshest updated_at."""
+    by_key: dict[str, dict] = {}
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        key = session_key(
+            str(rec.get("source_cli") or "unknown"),
+            rec.get("session_id"),
+            int(rec.get("pid") or 0),
+        )
+        prev = by_key.get(key)
+        if prev is None:
+            by_key[key] = rec
+            continue
+        prev_oracle = prev.get("written_by") == TOOL
+        cur_oracle = rec.get("written_by") == TOOL
+        if cur_oracle and not prev_oracle:
+            by_key[key] = rec
+        elif prev_oracle and not cur_oracle:
+            continue
+        else:
+            try:
+                cur_u = int(rec.get("updated_at") or 0)
+            except (TypeError, ValueError):
+                cur_u = 0
+            try:
+                prev_u = int(prev.get("updated_at") or 0)
+            except (TypeError, ValueError):
+                prev_u = 0
+            if cur_u >= prev_u:
+                by_key[key] = rec
+    return list(by_key.values())
+
+
+def _public_session_row(rec: dict, now_ms: int) -> dict:
+    """Stable schema-1 row for oracle sessions --json (additive-only surface)."""
+    try:
+        updated = int(rec.get("updated_at") or now_ms)
+    except (TypeError, ValueError):
+        updated = now_ms
+    row = {
+        "source_cli": rec.get("source_cli"),
+        "session_id": rec.get("session_id"),
+        "pid": rec.get("pid"),
+        "cwd": rec.get("cwd") or "",
+        "model": rec.get("model"),
+        "written_by": rec.get("written_by"),
+        "age_ms": max(0, now_ms - updated),
+    }
+    if rec.get("effort") is not None:
+        row["effort"] = rec["effort"]
+    if rec.get("preset") is not None:
+        row["preset"] = rec["preset"]
+    return row
+
+
+def collect_sessions_table(
+    *,
+    now_ms: int | None = None,
+    env: dict | None = None,
+    grok_home: Path | None = None,
+    proc_root: Path | None = None,
+    refresh_grok: bool = True,
+) -> dict:
+    """Refresh Grok records, list fresh sessions, return schema-1 table.
+
+    Soft-fail: unreadable dir / discovery errors → {"schema":1,"sessions":[]}.
+    """
+    try:
+        if now_ms is None:
+            now_ms = int(time.time() * 1000)
+        e = env if env is not None else os.environ
+        status_dir = resolve_status_dir(e)
+
+        if not agent_status_disabled(e):
+            write_heartbeat(
+                status_dir,
+                now_ms,
+                os.getpid(),
+                ["forecast", "ratelimits", "sessions"],
+            )
+            if refresh_grok:
+                try:
+                    from .grok_sessions import discover_grok_sessions
+
+                    gh = grok_home if grok_home is not None else Path(
+                        os.path.expanduser("~/.grok")
+                    )
+                    pr = proc_root if proc_root is not None else Path("/proc")
+                    for rec in discover_grok_sessions(gh, proc_root=pr, now_ms=now_ms):
+                        write_session_record(status_dir, rec)
+                except Exception:
+                    pass
+
+        records = list_fresh_sessions(status_dir, now_ms)
+        deduped = _dedupe_session_records(records)
+        # stable-ish sort: source_cli, session_id, pid
+        deduped.sort(
+            key=lambda r: (
+                str(r.get("source_cli") or ""),
+                str(r.get("session_id") or ""),
+                int(r.get("pid") or 0),
+            )
+        )
+        sessions = [_public_session_row(r, now_ms) for r in deduped]
+        return {"schema": SCHEMA, "generated_at": now_ms, "sessions": sessions}
+    except Exception:
+        return {
+            "schema": SCHEMA,
+            "generated_at": int(now_ms if now_ms is not None else time.time() * 1000),
+            "sessions": [],
+        }
+
+
 def upsert_from_claude_statusline(
     payload: dict,
     *,

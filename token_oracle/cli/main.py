@@ -36,6 +36,7 @@ _CMD_HELP = {
     "report": "daily token + cost ledger with pct of your weekly cap",
     "snapshot": "write the current forecast to a JSON snapshot file",
     "statusline": "print a one-line status for shell prompts / status bars",
+    "sessions": "list live agent sessions (model/effort) as a table or --json",
     "tmux": "print a tmux-formatted status string",
     "doctor": "check config, data sources, cache, and live status",
     "dash": "full-screen TUI — Past/Present/Future tabs (q quit)",
@@ -442,6 +443,62 @@ def _statusline_install(force=False, path=None):
     return 0
 
 
+def _cmd_sessions(args, now: float) -> int:
+    """oracle sessions [--json]: live session table (schema 1). Soft-fail → []."""
+    try:
+        from ..agent_status import collect_sessions_table
+
+        now_ms = int(float(now) * 1000) if now < 1e12 else int(now)
+        # CLI --now is epoch seconds (like other commands); convert to ms.
+        if args.now is not None and args.now < 1e12:
+            now_ms = int(float(args.now) * 1000)
+        table = collect_sessions_table(now_ms=now_ms)
+        if getattr(args, "json", False):
+            print(json.dumps(table, indent=2))
+            return 0
+        sessions = table.get("sessions") or []
+        if not sessions:
+            print("no live sessions")
+            return 0
+        # compact human table
+        headers = ("SOURCE", "SESSION", "PID", "MODEL", "EFFORT", "AGE")
+        rows = []
+        for s in sessions:
+            age_ms = int(s.get("age_ms") or 0)
+            if age_ms >= 60_000:
+                age = f"{age_ms // 60_000}m"
+            elif age_ms >= 1000:
+                age = f"{age_ms // 1000}s"
+            else:
+                age = f"{age_ms}ms"
+            rows.append(
+                (
+                    str(s.get("source_cli") or ""),
+                    str(s.get("session_id") or "")[:12],
+                    str(s.get("pid") or ""),
+                    str(s.get("model") or ""),
+                    str(s.get("effort") or "—"),
+                    age,
+                )
+            )
+        widths = [len(h) for h in headers]
+        for r in rows:
+            for i, cell in enumerate(r):
+                widths[i] = max(widths[i], len(cell))
+        fmt = "  ".join(f"{{:{w}}}" for w in widths)
+        print(fmt.format(*headers))
+        print(fmt.format(*("-" * w for w in widths)))
+        for r in rows:
+            print(fmt.format(*r))
+        return 0
+    except Exception:
+        if getattr(args, "json", False):
+            print(json.dumps({"schema": 1, "generated_at": 0, "sessions": []}, indent=2))
+        else:
+            print("no live sessions")
+        return 0
+
+
 def _maybe_ingest_rate_limits() -> None:
     """If Claude Code piped its statusline JSON on stdin, fold the rate_limits
     header into our snapshot and best-effort upsert agent-status session
@@ -839,6 +896,7 @@ def main(argv=None):
         "report",
         "snapshot",
         "statusline",
+        "sessions",
         "tmux",
         "doctor",
         "dash",
@@ -859,6 +917,12 @@ def main(argv=None):
                 "--json",
                 action="store_true",
                 help="emit machine-readable JSON instead of text",
+            )
+        if name == "sessions":
+            sp.add_argument(
+                "--json",
+                action="store_true",
+                help="emit machine-readable schema-1 JSON (live session table)",
             )
         if name == "report":
             sp.add_argument("--json", action="store_true", help="emit machine-readable JSON")
@@ -1087,6 +1151,8 @@ def main(argv=None):
             write_snapshot(fs, now)  # best-effort; ignore failure
         print(_statusline_render(cfg, now, fs, colors.color_enabled()))
         return 0
+    if args.cmd == "sessions":
+        return _cmd_sessions(args, now)
     if args.cmd == "tmux":
         fs = run_forecast(now, cfg)
         if getattr(cfg, "snapshot_writethrough", False):
