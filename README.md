@@ -152,11 +152,32 @@ a % of cap) to signal urgency:
 | 🟠 Orange | 100 – 120 % |
 | 🔴 Red | ≥ 120 % |
 
-## Works with agentic-sage
+## Works well with
 
-[agentic-sage](https://github.com/muslewski/agentic-sage) is a companion JS tool.
-Division of labor: **oracle** owns tokens, cost, and forecasts; **sage** owns
-sessions, fleet coordination, and guidance. Point sage at oracle's snapshot:
+token-oracle is standalone-first: install it alone and you get forecasts,
+statusline, tmux, dash, and doctor. Optional siblings only add surface area
+when they are present — nothing errors when they are absent.
+
+| Sibling | What you get when both are installed |
+|---------|--------------------------------------|
+| [status-herald](https://github.com/muslewski/status-herald) | Herald's bar token/rate-limit segment and curtain model line read oracle's published `forecast.json` / `ratelimits.json` (and live session records when written). Herald alone still draws curtain + bars without oracle. |
+| [agentic-sage](https://github.com/muslewski/agentic-sage) | Sage owns fleet coordination and guidance; oracle owns tokens and forecasts. Sage can take the war **MODEL** column from agent-status session records, and can still point `tokenForecastPath` at the forecast snapshot. |
+| [llm-armory](https://github.com/muslewski/llm-armory) | Armory stamps model/effort at launch; oracle's statusline tick and `oracle sessions` refresh live truth afterward so consumers see current model, not only launch labels. |
+
+**Published token contract:** `~/.local/share/token-oracle/forecast.json` and
+`~/.local/share/token-oracle/ratelimits.json` are the machine-readable
+artifacts. The older **token-forecast** naming is deprecated — see
+[status-herald's CHANGELOG](https://github.com/muslewski/status-herald/blob/main/CHANGELOG.md)
+for consumer migration notes.
+
+Optional filesystem convention for live sessions/heartbeats (no shared code
+between tools): [Agent Status Providers](https://github.com/muslewski/status-herald/blob/main/docs/AGENT-STATUS-PROVIDERS.md).
+Oracle's writer side: [INTEROP.md](./INTEROP.md). List live sessions with
+`oracle sessions --json`.
+
+### agentic-sage snapshot link
+
+Point sage at oracle's forecast snapshot:
 
 ```json
 {

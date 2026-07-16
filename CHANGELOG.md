@@ -58,11 +58,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) 
 - Neutrality: generalized docs, examples, AGENTS.md, doctor for Claude Code + Grok Build + generic
 - Grok wiring: config examples, tmux bottom-bar support, hook integration for snapshots
 - `tests/test_sources_grok.py`; adapter pattern remains easy to extend for cursor/windsurf/etc
+- `oracle sessions [--json]` — live agent session table (schema 1); refreshes Grok discovery, lists fresh convention records
+- Agent Status Provider writes: heartbeat at `providers/token-oracle.json` (capabilities `forecast`, `ratelimits`, `sessions`) and session records under `sessions/` (see [INTEROP.md](./INTEROP.md))
+- Statusline tick upserts Claude session records + heartbeat (throttled); Grok live discovery via `token_oracle/grok_sessions.py`
+- Kill switch `TOKEN_ORACLE_NO_AGENT_STATUS=1` skips convention writes
 
 ### Changed
 - Docs/README/SETUP/AGENTS now frame as multi-agent (no Claude lock-in in UX)
 - Source registry, defaults, and examples updated while preserving 100% Claude compat
 - `oracle tmux` / `statusline` now first-class for Grok users in tmux / status areas
+- Docs: [INTEROP.md](./INTEROP.md) + README "Works well with" for status-herald / agentic-sage / llm-armory
 
 ## [0.1.0] — 2026-06-30
 

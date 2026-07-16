@@ -298,3 +298,23 @@ Example `~/.config/token-oracle/config.json`:
 - Backward: single "source" configs unchanged. Reset detection in core.engine + dashboard.
 
 Use `oracle dash` to see both subscriptions nicely (Claude plan details + Grok weekly + exact-ish resets + alarm flair).
+
+---
+
+## Agent Status Providers (interop)
+
+Optional co-install convention with status-herald, agentic-sage, and llm-armory.
+**Writer behavior and published paths:** [INTEROP.md](./INTEROP.md).
+**Normative schema (do not restate here):**
+[AGENT-STATUS-PROVIDERS.md](https://github.com/muslewski/status-herald/blob/main/docs/AGENT-STATUS-PROVIDERS.md).
+
+| Module / command | Role |
+|------------------|------|
+| `token_oracle/agent_status.py` | Dir resolve, heartbeat, session write/list, Claude statusline upsert, sessions table |
+| `token_oracle/grok_sessions.py` | Live Grok discovery (`active_sessions.json` + `/proc` argv) |
+| `oracle sessions [--json]` | CLI table of fresh sessions (schema 1) |
+| `oracle statusline` (stdin JSON) | Ingests rate limits; upserts Claude session + heartbeat |
+
+Kill switch: `TOKEN_ORACLE_NO_AGENT_STATUS=1`. Root override: `AGENT_STATUS_DIR`.
+Published token artifacts remain `~/.local/share/token-oracle/forecast.json` and
+`ratelimits.json` (not the convention directory).
