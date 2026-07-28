@@ -4,7 +4,17 @@
   "description": "Repo root helper scripts only — the published Python package is pyproject.toml; the published npm shim is npm/package.json.",
   "scripts": {
     "docs:check": "node ../docs-kit/bin/docs-kit.mjs check docs/",
-    "docs:health": "node ../docs-kit/bin/docs-kit.mjs health docs/"
+    "docs:health": "node ../docs-kit/bin/docs-kit.mjs health docs/",
+    "atlas": "atlas",
+    "atlas:gate": "atlas gate",
+    "atlas:doctor": "atlas doctor",
+    "atlas:wire": "atlas wire all",
+    "predev": "atlas gate",
+    "mind:check": "atlas check",
+    "mind:build": "atlas build"
   },
-  "version": "0.1.3"
+  "version": "0.1.3",
+  "devDependencies": {
+    "memory-atlas": "0.5.2"
+  }
 }
