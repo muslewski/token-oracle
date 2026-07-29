@@ -3,6 +3,7 @@
 <!-- /sage-fleet-pointer -->
 
 # AGENTS
+<!-- desk:ship=human-end-gate -->
 
 Deterministic runbook for a coding agent setting up and verifying token-oracle.
 Follow the steps in order; each includes the exact command and expected output.
