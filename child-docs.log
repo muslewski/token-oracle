@@ -1,0 +1,19 @@
+▶ executor: grok-4.5 (effort=high) @ SuperGrok Heavy (loadout: grok-high)
+I'll implement Task 2 from PLAN-DOCS.md (docs only). Reading the plan, related docs, and verifying claims against the merged code in this worktree.There are uncommitted doc edits already. I'll verify them against the merged code and the normative schema.Docs look largely drafted. Verifying every claim against the merged implementation.Checking herald consumer claims and whether the draft needs any accuracy fixes.Docs match the merged code and plan. Verifying relative links, then committing.Docs commit is already on the branch and verified against the code. Updating the PROGRESS ledger.## Task 2 complete
+
+Verified claims against merged `token_oracle/agent_status.py`, `grok_sessions.py`, and CLI `_cmd_sessions` / statusline ingest. Docs already on the branch as **`72f82d5`**.
+
+| File | What landed |
+|------|-------------|
+| **`INTEROP.md`** (new) | Writer contract: heartbeat `providers/token-oracle.json` with caps `forecast`/`ratelimits`/`sessions`; Claude statusline + Grok scanner session records; published `forecast.json` / `ratelimits.json`; real `oracle sessions --json` schema 1; kill switch; link to normative status-herald doc only |
+| **`README.md`** | “Works well with” (standalone-first) for herald / sage / armory; token-forecast deprecation → herald CHANGELOG |
+| **`CHANGELOG.md`** | Unreleased: sessions CLI, agent-status writes, throttled statusline upserts |
+| **`AGENTS.md`** | Short pointer to INTEROP + module table |
+
+**Checks run**
+- `python -m pytest -q` → **393 passed, 1 failed** (`test_statusline_runs` — pre-existing, env-dependent)
+- `ruff check .` → clean
+- Remotes: `muslewski/{token-oracle,status-herald,agentic-sage,llm-armory}`
+- PLAN-DOCS.md / PLAN.md / SPEC.md / PROGRESS.md left untracked
+
+RESULT: ok — commits: 1 — docs: INTEROP + Works well with + CHANGELOG Unreleased + AGENTS pointer

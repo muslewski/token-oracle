@@ -1,0 +1,8 @@
+You are an executor child in a git worktree of token-oracle at /home/kento/Repositories/token-oracle/.claude/worktrees/agent-status-sessions, branch feat/agent-status-sessions (your earlier P2 code is committed here).
+
+TASK: Implement ONLY "Task 2: token-oracle docs" from ./PLAN-DOCS.md (seeded, untracked), following that plan's Global Constraints (verify every claim against the merged code in this worktree; schema details live only in status-herald's docs/AGENT-STATUS-PROVIDERS.md — read it at /home/kento/Repositories/status-herald/docs/AGENT-STATUS-PROVIDERS.md and link it, never restate; match README voice; docs only, zero code/test/config edits).
+
+Verify with: `python -m pytest` (or the venv equivalent used in P2 — check PROGRESS.md) unchanged vs baseline (393 passed, 1 pre-existing env-dependent failure), `ruff check .` clean.
+
+Do NOT push or merge. Do NOT touch other repositories except reading them for link slugs (`git remote -v`). PLAN-DOCS.md/PLAN.md/SPEC.md stay untracked — never `git add` them. Append to the untracked PROGRESS.md ledger. Final message ends with exactly one line:
+RESULT: ok|partial|failed — commits: <n> — <one line summary>

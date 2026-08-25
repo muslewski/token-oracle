@@ -1,0 +1,24 @@
+▶ executor: grok-4.5 (effort=high) @ SuperGrok Heavy (loadout: grok-high)
+I'll implement all PLAN.md tasks in order. First I'll read the plan, spec, and how tests are invoked in this worktree.Exploring the codebase structure and setting up the test environment.Baseline has two unrelated failures — recording them and starting Task 1.Implementing `agent_status.py` and verifying tests.Task 1 committed. Implementing Task 2: statusline upserts.Implementing Task 3: Grok live-session discovery.Implementing Task 4: `oracle sessions --json`.CLI tests were picking up live Grok sessions. Making them hermetic by mocking discovery.## Done — all 4 PLAN.md tasks
+
+Branch `feat/agent-status-sessions` has **4 conventional commits** (PLAN/SPEC/PROGRESS untracked, not pushed).
+
+| Task | Commit | What landed |
+|------|--------|-------------|
+| 1 | `4189a0c` | `token_oracle/agent_status.py` + golden fixtures + tests |
+| 2 | `5a39a73` | Statusline stdin → heartbeat + Claude session upsert; `TOKEN_ORACLE_NO_AGENT_STATUS=1` |
+| 3 | `44b8b69` | `token_oracle/grok_sessions.py` — `active_sessions.json` + `/proc` cmdline `--model`/`--effort` |
+| 4 | `308c98f` | `oracle sessions [--json]` schema-1 table with Grok refresh + dedupe |
+
+### Behavior
+- **Convention dir:** `$AGENT_STATUS_DIR` → `$XDG_RUNTIME_DIR/agent-status` → `~/.local/state/agent-status`
+- **Soft-fail** on all convention I/O; statusline hot path never breaks
+- **Atomic writes** (`mkstemp` + `os.replace`); throttle ≤1 write / 15s (TTL/2)
+- **`oracle sessions --json`:** refresh live Grok → `list_fresh_sessions` → dedupe (prefer `written_by: token-oracle`, then freshest)
+
+### Verification
+- **pytest:** 393 passed; **1 pre-existing fail** (`test_statusline_runs` — ratelimits headline, unrelated)
+- **ruff check .:** clean
+- **Live:** `oracle sessions --json` → `schema: 1`, 22 sessions (Grok live + armory fixtures)
+
+RESULT: ok — commits: 4 — agent-status primitives, statusline Claude upserts, Grok discovery, oracle sessions --json
